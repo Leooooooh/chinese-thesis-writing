@@ -1,0 +1,6 @@
+{
+  "name": "chinese-thesis-writing",
+  "version": "0.7.0",
+  "description": "学位论文写作：从数据和图写起，或者修改、润色已有的稿子，照模板排成 Word。主要写硕士、博士学位论文，也能写开题报告、中期报告、月报和项目报告",
+  "license": "MIT"
+}
