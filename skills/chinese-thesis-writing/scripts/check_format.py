@@ -7,7 +7,7 @@
         python check_format.py 论文.docx --all           每一处都列出来（默认每条最多列 8 处）
 
 依据：学位论文通用规范、推荐规范（西安交通大学，硕士）。
-照作者自己的模板排的报告不用本脚本，规定不一样。只用 Python 自带的库，3.8 以上都能跑。
+照用户自己的模板排的，加 --basic，只查换了模板也成立的几样，版面拿模板逐项对。只用 Python 自带的库，3.8 以上都能跑。
 """
 import argparse, collections, difflib, itertools, os, posixpath, re, struct, sys, zipfile
 import xml.etree.ElementTree as ET
@@ -24,6 +24,10 @@ OBJ, NOTE, MASK = '\ue000', '\ue001', '\ue002'      # 图或公式、脚注序�
 MUST, REC, LOOK = '要改', '推荐', '看一眼'
 ABSTRACT = 0  # 中文摘要定好的字数，0 是按学校的规定
 REPORT = False                                      # 查的是普通报告
+BASIC = False                                       # 版面照用户的模板，只查换了模板也成立的几样
+ANY_TEMPLATE = set('''变量用斜体 化学式的数字用下标 上标和下标 不拆行的空格 汉字与英文、数字之间 中文里的标点 不连着敲空行 不用空格排位置 像标题却没用标题样式
+公式的编号 没有图题的图 没有表题的表 图片清晰度 不超出左右页边距 提到的都存在 每个图、表都提到 用交叉引用 数值和单位之间 单位写法统一 英文缩写
+文献编号 引用和文献表对得上 文献号用交叉引用 编号按出现先后 目录与标题一致 目录页码 交叉引用没有坏 批注和修订 占位文字和提示框 隐藏文字和底色 文字颜色 混进来的字体'''.split())
 ONLY_THESIS = set('''编排顺序 每部分另起一页 从奇数页开始 奇偶页页眉分开 页眉文字 页眉样式 页码位置 页码编号 题名页、答辩委员会页 声明页
 不加粗 四级标题尽量不用 两个字的标题 公式编辑工具 文献数量 中文题名 英文题名 题名一致 日期 图表不跨节'''.split())
 SONG = {'宋体', 'simsun', '新宋体', 'nsimsun'}
@@ -414,7 +418,7 @@ class Report(object):
     def __init__(self): self.items, self.done, self.info = collections.OrderedDict(), [], []
     def rule(self, cat, name, spec, level=MUST):
         x = Rule(self, cat, name, spec, level)
-        if REPORT and name in ONLY_THESIS: x.off = True
+        if REPORT and name in ONLY_THESIS or BASIC and name not in ANY_TEMPLATE or not BASIC and name == '混进来的字体': x.off = True
         elif (cat, name) not in self.done: self.done.append((cat, name))
         return x
 
@@ -752,11 +756,18 @@ class Checker(object):
             for i, (ch, f) in enumerate(zip(P.masked, P.fmt)):
                 if ch.isspace() or ch in (OBJ, NOTE, MASK) or f.get('sym'): continue
                 if cn is None and '\u3400' <= ch <= '\u9fff' and not is_song(f.get('eastAsia')): cn = i
-                if en is None and ch.isascii() and ch.isalnum() and not is_tnr(f.get('ascii')): en = i
+                if en is None and (ch.isascii() or ch in '–−' and f.get('hint') != 'eastAsia') and not is_tnr(char_font(ch, f)) and not (is_song(char_font(ch, f)) and not ch.isalnum()): en = i
                 if bold is None and f.get('b') and k not in ('abs_cn', 'abs_en') and P.kind != 'cell': bold = i
             if cn is not None: r1.hit(where(P), quote(P, cn, cn + 1) + '的中文是' + (P.fmt[cn].get('eastAsia') or '没有指定的字体'))
             if en is not None: r1.hit(where(P), quote(P, en, en + 1) + '的英文或数字是' + (P.fmt[en].get('ascii') or '没有指定的字体'))
             if bold is not None: r2.hit(where(P), quote(P, bold, bold + 1) + '加粗了')
+        r = rule(C, '混进来的字体', '正文的字体全文一致')
+        for name, key, ok in (('中文', 'eastAsia', lambda c: '\u3400' <= c <= '\u9fff'), ('英文或数字', 'ascii', lambda c: c.isascii() and c.isalnum())):
+            per = [(P, collections.Counter(f.get(key) or '没有指定的字体' for c, f in zip(P.masked, P.fmt) if ok(c))) for P in T.main]
+            most = sum((n for _, n in per), collections.Counter()).most_common(1)
+            for P, n in per:
+                for x in n:
+                    if x != most[0][0]: r.hit(where(P), quote(P) + '有%s是%s，别处是%s' % (name, x, most[0][0]))
         self.body = body = [P for P in T.text if P.part['key'] in ('chapter', 'appendix', 'ack') or (P.part['key'] == 'abs_cn' and not re.match(r'关\s*键\s*词|论文类型', P.t))]
         r1 = rule(C, '正文字号', '小四号'); r2 = rule(C, '正文行距', '1.2 倍'); r3 = rule(C, '正文首行缩进', '两字')
         r4 = rule(C, '正文对齐', '两端对齐'); r5 = rule(C, '正文段前段后', '0 行（紧跟在表后面的一段除外）')
@@ -1097,7 +1108,7 @@ class Checker(object):
             if line_of(P)[0] == 'exact': r3.hit(w, '行距是固定值，公式可能被截掉')
         ps = [P for P in d.paras if any(o['kind'] == 'omml' or (o['kind'] == 'eq' and 'DSMT' not in o['prog']) for o in P.objs)]
         if ps: r4.hit('共 %d 段，如%s' % (len(ps), where(ps[0])), '公式是用 Word 自带的或旧的公式编辑器做的')
-        r = rule(C, '变量用斜体', '变量斜体，全文写法一致', LOOK); syms = set()
+        r = rule(C, '变量用斜体', '变量斜体，全文写法一致'); syms = set()
         for P in d.paras:
             if P.kind != 'where': continue
             w = where(P)
@@ -1112,11 +1123,24 @@ class Checker(object):
                 if re.match('^[A-Za-zα-ωΑ-Ω]$', base):
                     if s[0][1].get('i'): syms.add((base, sub))
                     else: r.hit(w, '“%s”是正体' % m.group(1))
-        for P in self.zh:
+        # 单个字母当变量用的：希腊字母、“式中”解释过的、别处排成斜体的、后面紧跟等号的，都应当是斜体
+        ps = self.zh + [P for P in d.paras if P.part['key'] in ('abs_en', 'symbols')]; seen, found = collections.Counter(), []
+        for P in ps:
+            t = P.text
             for i, (ch, f) in enumerate(zip(P.chars, P.fmt)):
-                if f.get('i') or f.get('va') or not ch.isalpha() or (i and P.text[i - 1].isascii() and P.text[i - 1].isalpha()): continue
-                sub = ''.join(P.text[k] for k in itertools.takewhile(lambda k: P.fmt[k].get('va') == 'subscript', range(i + 1, len(P.chars))))
-                if sub and (ch, sub) in syms: r.hit(where(P), quote(P, i, i + 1 + len(sub)) + '里的 %s%s 是正体，“式中”里是斜体' % (ch, sub))
+                if f.get('va') or f.get('sym') or not re.match('[A-Za-zα-ω]', ch) or ch == 'π': continue
+                near_ = [k for k in (i - 1, i + 1) if 0 <= k < len(t) and re.match('[A-Za-zα-ωΩ]', t[k]) and not P.fmt[k].get('va') and bool(P.fmt[k].get('i')) == bool(f.get('i'))]
+                if near_: continue
+                sub = ''.join(t[k] for k in itertools.takewhile(lambda k: P.fmt[k].get('va') == 'subscript', range(i + 1, len(t))))
+                if f.get('i'): seen[ch, sub] += 1
+                else: found.append((P, i, ch, sub))
+        for P, i, ch, sub in found:
+            t, q = P.text, quote(P, i, i + 1 + len(sub)); before, after = t[:i], t[i + 1 + len(sub):]; greek = 'α' <= ch <= 'ω'
+            if re.match('[-‑–′\'’]', after) and not sub or re.search(r'\d[ \u00a0]*$|[/·][ \u00a0]*$', before) or re.search(r'[A-Za-z0-9)）][-‑–.]$', before): continue
+            if sub and ((ch, sub) in syms or seen[ch, sub]): r.hit(where(P), q + '里的 %s%s 是正体，别处是斜体' % (ch, sub))
+            elif greek: r.hit(where(P), q + '里的 %s 是正体' % (ch + sub))
+            elif not sub and re.match(r'[ \u00a0]*[=≈≤≥<>∝]', after): r.hit(where(P), q + '里的 %s 是正体' % ch)
+            elif not sub and ((ch, '') in syms or seen[ch, ''] > 2) and re.search(r'(?:^|[%s，。；：、（][ \u00a0]*)$' % HAN, before) and re.match(r'[ \u00a0]*(?:$|[%s，。；：、）])' % HAN, after): r.hit(where(P), q + '里的 %s 是正体，别处是斜体；它在这里不是变量的不用改' % ch, LOOK)
 
     # ------------------------------------------------------------ 正文里提到图、表、公式
     def mention(self):
@@ -1394,7 +1418,7 @@ def table_lines(d, B):
 
 
 NOT_CHECKED = [
-    ('要看真实分页的', '每页页底的留白、图表落在哪一页、标题是否落在页底、表有没有跨页、目录页码与实际页码是否一致、题名和标题转行、是否真的从奇数页开始。请在 Word 里更新目录后，逐页看 PDF'),
+    ('要看真实分页的', '每页页底的留白、图表落在哪一页、标题是否落在页底、表有没有跨页、目录页码与实际页码是否一致、题名和标题转行、是否真的从奇数页开始。页底留白用 check_pages.py 量，其余在 Word 里更新目录后逐页看 PDF'),
     ('图片里面的内容', '图内的字体字号、坐标框、坐标轴标题、单位、图例、比例尺、配色、线宽和刻度，分图对不对齐，坐标框是否居中'),
     ('MathType 公式里面', '公式里的字体字号、正体斜体、分数大小、长公式在哪里换行'),
     ('要懂内容才能判断的', '同一个符号是否只表示一个量、释义对不对、图题是否一看就懂、英文译得对不对'),
@@ -1439,10 +1463,11 @@ def main():
     ap.add_argument('docx', help='要查的论文'); ap.add_argument('-o', '--out', help='报告放哪里，默认放在论文旁边')
     ap.add_argument('--all', action='store_true', help='每一处都列出来'); ap.add_argument('--degree', choices=['硕士', '博士'], help='不写就按题名页认')
     ap.add_argument('--report', action='store_true', help='普通报告，用的是自带的通用版式')
+    ap.add_argument('--basic', action='store_true', help='版面照用户给的模板排的，只查变量斜体、字体混杂、编号、引用这些换了模板也成立的；普通报告的图、表从头连着编号的，和 --report 一起用')
     ap.add_argument('--abstract', type=int, default=0, metavar='字数', help='中文摘要定好的字数，如 1600；不写就按学校的规定查')
     a = ap.parse_args()
-    global REPORT, ABSTRACT
-    REPORT, ABSTRACT = a.report, a.abstract
+    global REPORT, ABSTRACT, BASIC
+    REPORT, ABSTRACT, BASIC = a.report, a.abstract, a.basic
     if REPORT: by_order()
     if a.docx.lower().endswith('.doc'): sys.exit('这是旧版 .doc，请在 Word 里另存为 .docx 再查。')
     try: d = Doc(a.docx)

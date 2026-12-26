@@ -57,4 +57,4 @@
 
 ## 格式
 
-照学校的规定，见 format-school.md；自带的模板是 assets/thesis-template.docx，只有西安交通大学硕士的。
+照用户给的模板，见 word.md。没有给的，用自带的 assets/thesis-template.docx，规定见 format-school.md。
