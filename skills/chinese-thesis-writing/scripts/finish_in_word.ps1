@@ -1,12 +1,17 @@
 ﻿# 用 Word 更新目录、编号和页码，存盘，导出同名 PDF。不显示窗口，不弹对话框。
 # 用法：powershell -NoProfile -ExecutionPolicy Bypass -File finish_in_word.ps1 -Docx 论文.docx
+# 没有开工记录的不运行，退出码 3，见 gate.ps1
 # -NoSave 只导出 PDF，不改 docx
 # 稿子里还有没转成 MathType 的公式记号时不导出，退出码 2。最后列出页底空白超过两成的页。
 param([Parameter(Mandatory=$true)][string]$Docx, [switch]$NoSave)
 $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
 $path = (Resolve-Path -LiteralPath $Docx).Path
+. (Join-Path $PSScriptRoot 'gate.ps1')
+Assert-Gate $path
+. (Join-Path $PSScriptRoot 'word_close.ps1')
 $pdf = [System.IO.Path]::ChangeExtension($path, '.pdf')
+$wordIds = Get-WordIds
 $word = New-Object -ComObject Word.Application
 $doc = $null; $code = 0
 function Update-All($d) {
@@ -23,7 +28,8 @@ function Update-All($d) {
 }
 function Show-Gaps($d, $pages) {
     # 比较每页最后一行和版心下边的距离。一节（Word 的节）末尾的空白不算
-    $out = @(); $seen = $false
+    if ($pages -lt 2) { return }
+    $out = @(); $seen = $false; $why = ''
     for ($p = 1; $p -lt $pages; $p++) {
         try {
             $start = $d.GoTo(1, 1, $p + 1).Start
@@ -40,9 +46,9 @@ function Show-Gaps($d, $pages) {
             elseif ($next.Range.Information(12)) { $kind = '表' }
             else { $t = $next.Range.Text.Trim(); $kind += '，' + $t.Substring(0, [Math]::Min(20, $t.Length)) }
             $out += ('空白 PDF 第 {0} 页，空 {1:P0}，下一页开头是{2}' -f $p, $gap, $kind)
-        } catch {}
+        } catch { $why = $_.Exception.Message }
     }
-    if (-not $seen) { Write-Output '空白 量不出来，逐页看 PDF' } else { Write-Output ('空白超过两成的页 ' + $out.Count + ' 处'); $out }
+    if (-not $seen) { Write-Output ('空白 量不出来，逐页看 PDF。' + $why) } else { Write-Output ('空白超过两成的页 ' + $out.Count + ' 处'); $out }
 }
 try {
     $word.Visible = $false; $word.ScreenUpdating = $false
@@ -66,8 +72,5 @@ try {
         Show-Gaps $doc $pages
     }
 }
-finally {
-    if ($doc) { $doc.Close(0) }
-    $word.Quit(0)
-}
+finally { Close-Word $word @($doc) $wordIds }
 exit $code

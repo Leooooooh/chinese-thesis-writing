@@ -33,12 +33,14 @@ Do every step yourself; the user should not have to run anything.
 
 ## Runtime
 
-- Python 3.8+. Core scripts are stdlib only. Optional: Pillow (`fit_image.py`), numpy and matplotlib (`figstyle.py`), PyMuPDF (`check_pages.py`).
+- Python 3.8+. Core scripts are stdlib only. Optional: Pillow (`fit_image.py`, `shrink_docx.py`), Pillow and numpy (`check_figures.py`), numpy and matplotlib (`figstyle.py`), PyMuPDF (`check_pages.py`).
 - `*.ps1` need Windows with desktop Word; `mathtype.ps1` also needs MathType.
+- `scripts/gate.py` and `gate.ps1` lock the drawing and typesetting scripts until `过程/开工记录.md` holds the agreed plan and the user's own words of approval. A locked script exits with code 3. Go back and discuss; never edit the lock or invent the approval.
 - Install packages only after the user agrees.
 
 ## Maintenance
 
+- "Discuss first, write after approval" is stated once, at the top of `SKILL.md`. Do not restate it elsewhere.
 - Rules state only what must or must not be done. Merge into an existing rule before adding a new one.
 - `assets/*.docx` are generated: edit `scripts/make_template.py`, `scripts/make_report_template.py` or `scripts/wordkit.py` and regenerate.
 - Bump the version in the last line of `SKILL.md`, in `README.md` and in `.claude-plugin/plugin.json` together.

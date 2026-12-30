@@ -13,6 +13,9 @@
 - 裁切写成“左,上,右,下”，写了就把裁好的图存到“另存”的位置，不动原图。
 """
 import argparse, os, sys
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gate
 
 LO, HI, BEST = 5.5, 10.5, 9.0                       # 七号、五号、小五，单位磅
 FULL = {'数字': .67, '小写': .46, '汉字': .88}        # 字的墨迹高和字号的比
@@ -95,6 +98,7 @@ if __name__ == '__main__':
     ap.add_argument('--maxw', type=float, default=15.8, help='版心宽，cm；几幅并排的写各自能占的宽')
     ap.add_argument('--maxh', type=float, default=18.0, help='图最高，cm，要给图题留地方')
     a = ap.parse_args(); rows, bad = [], 0
+    gate.need(a.out or a.save or a.table or a.image or '.')
     if a.table:
         L = [l.split('\t') for l in open(a.table, encoding='utf-8-sig').read().splitlines() if l.strip()]
         head = [x.strip() for x in L[0]]; base = os.path.dirname(os.path.abspath(a.table)); at = lambda p: p if not p or os.path.isabs(p) else os.path.join(base, p)

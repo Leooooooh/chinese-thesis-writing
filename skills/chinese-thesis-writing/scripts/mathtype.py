@@ -11,7 +11,7 @@ from collections import Counter
 import xml.etree.ElementTree as ET
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import build_docx as B
+import build_docx as B, gate
 
 W = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'; M = '{%s}' % B.MNS
 O = '{urn:schemas-microsoft-com:office:office}'; V = '{urn:schemas-microsoft-com:vml}'; R = '{http://schemas.openxmlformats.org/officeDocument/2006/relationships}'
@@ -124,7 +124,7 @@ def cfb(b, want):
 class Mtef:
     """MTEF 第 5 版，只取字符、分式和根号的个数、基准字号。"""
     def __init__(s, native):
-        s.b = native[struct.unpack_from('<H', native, 0)[0]:]; s.i = 5; s.ch, s.tm, s.full = [], Counter(), None
+        s.b = native[struct.unpack_from('<H', native, 0)[0]:]; s.i = 5; s.ch, s.tm, s.full, s.prime = [], Counter(), None, [0]      # prime：放进上标的撇号
         if s.b[0] != 5: raise ValueError('MTEF 版本是 %d' % s.b[0])
         s.nts(); s.i += 1; s.objs(top=True)
     def u8(s): s.i += 1; return s.b[s.i - 1]
@@ -165,7 +165,8 @@ class Mtef:
             s.ch.append(chr(c))
             if o & 1: s.objs()
         elif t == 3:
-            o = s.u8(); s.nudge(o); k = s.u8(); v = s.u8(); s.i += v >> 7; s.i += 1; s.tm[k] += 1; s.objs()
+            o = s.u8(); s.nudge(o); k = s.u8(); v = s.u8(); s.i += v >> 7; s.i += 1; s.tm[k] += 1; n = len(s.ch); s.objs()
+            if k in (28, 29) and s.ch[n:] and (s.ch[-1] in "'′’" if k == 29 else all(c in "'′’" for c in s.ch[n:])): s.prime[0] += 1
         elif t == 4:
             o = s.u8(); s.nudge(o); s.i += 2
             if o & 2: s.i += s.b[s.i] == 7; s.ruler()
@@ -232,6 +233,8 @@ def verify(docx, js=None):
         if not img: bad.append(name + '没有显示用的图，打印出来是空的')
         try: m = Mtef(cfb(data, 'Equation Native'))
         except Exception as e: bad.append(name + f'里面读不出来（{e}），打开 PDF 对着看'); continue
+        if m.prime[0]: bad.append(name + '撇号放进了上标，改成紧跟字母的“′”')
+        elif any(c in "'′’" for c in m.ch): print(name + '有撇号，在 PDF 里看它的大小和高低是不是和正文里的一样')
         if m.full: sizes[m.full] += 1
         if not w.get('tex'): continue
         a, f, q = expect(w['tex']); b = norm(m.ch); less, more = a - b, b - a
@@ -247,6 +250,6 @@ if __name__ == '__main__':
     try: sys.stdout.reconfigure(encoding='utf-8')
     except Exception: pass
     a = sys.argv[1:]
-    if len(a) == 3 and a[0] == 'mark': sys.exit(mark(a[1], a[2]))
+    if len(a) == 3 and a[0] == 'mark': gate.need(a[2]); sys.exit(mark(a[1], a[2]))
     if len(a) in (2, 3) and a[0] == 'verify': sys.exit(verify(*a[1:]))
     print(__doc__); sys.exit(2)

@@ -67,7 +67,7 @@ STYLES = HEAD + f'<w:styles {NS}>' + (
     + sty('CapS', '分图题', KEEP + sp() + IND0 + CENTER, sz(21))
     + sty('CapF', '图题', '<w:spacing w:beforeLines="25" w:before="60" w:afterLines="50" w:after="120" w:line="288" w:lineRule="auto"/>' + IND0 + CENTER, sz(21), nxt='a')
     + sty('CapT', '表题', KEEP + '<w:spacing w:beforeLines="50" w:before="120" w:afterLines="25" w:after="60" w:line="288" w:lineRule="auto"/>' + IND0 + CENTER, sz(21), nxt='a')
-    + sty('Cell', '表内文字', sp() + IND0 + CENTER, sz(21))
+    + sty('Cell', '表内文字', sp(60) + IND0 + CENTER, sz(21))
     + sty('AftT', '表后正文', '<w:spacing w:beforeLines="50" w:before="120" w:after="0" w:line="288" w:lineRule="auto"/>', nxt='a')
     + sty('Eq', '公式', KEEP + '<w:tabs><w:tab w:val="center" w:pos="4479"/><w:tab w:val="right" w:pos="8959"/></w:tabs><w:spacing w:beforeLines="50" w:before="120" w:afterLines="50" w:after="120" w:line="260" w:lineRule="auto"/>' + IND0 + '<w:jc w:val="left"/>', nxt='Whr')
     + sty('Whr', '式中', sp() + IND0, nxt='a')
@@ -124,6 +124,7 @@ SUP = '<w:vertAlign w:val="superscript"/>'
 SUB = '<w:vertAlign w:val="subscript"/>'
 I = '<w:i/>'
 SONG = '<w:rFonts w:hint="eastAsia"/>'
+TNR = '<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="Times New Roman" w:cs="Times New Roman"/>'      # ℃ 只设西文字体不够，中文字体也要设
 def cite(n): return r('[', SUP) + fld(f'REF Lit{n} \\h \\* CHARFORMAT', str(n), SUP) + r(']', SUP)
 def ref(name, shown): return fld(f'REF {name} \\h', shown)
 def no(kind, chap, n): return r(f'{chap}-') + fld(f'SEQ {kind}{chap} \\* ARABIC', str(n))   # 每章一个序列，如“图2”，章内自动编号

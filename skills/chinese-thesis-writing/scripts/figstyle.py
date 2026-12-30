@@ -8,8 +8,12 @@
     ax.legend()
     fs.save(fig, '图1')                         # 自动排版、检查，出 PNG 和 SVG
 """
+import sys
 import warnings
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gate
 
 import numpy as np
 import matplotlib as mpl
@@ -57,7 +61,7 @@ def use(latin='Times New Roman', cjk='SimSun'):
         'mathtext.rm': latin, 'mathtext.it': latin + ':italic', 'mathtext.bf': latin + ':bold',
         'mathtext.sf': latin, 'mathtext.tt': cjk if cjk in have else latin,
         'axes.prop_cycle': mpl.cycler(color=COLORS)})
-    _patch_mathtext()
+    if cjk in have: _patch_mathtext()                  # 没有这个中文字体时改了会死循环
 
 
 def _patch_mathtext():
@@ -97,9 +101,24 @@ def panels(rows=1, cols=1, size=(7.2, 3.8), titles=None, join=False, ratios=None
     return fig, axs[0, 0] if rows * cols == 1 else (axs.ravel() if 1 in (rows, cols) else axs)
 
 
-def points(ax, x, y, yerr=None, color=None, marker='o', connect=False, label=None, **kw):
-    """点数少的实验值：空心点。connect=True 用细直线连点。"""
+MARKERS = 'os^Dvph'                                    # 圆、方、三角、菱形……，和配色的次序对应
+
+
+def _marker(ax, color):
+    """按颜色在全文配色里的次序定形状，同一个对象各幅图一样；配色里没有的，取这幅图还没用过的。"""
+    used, key = ax.__dict__.setdefault('_fs_marks', {}), mpl.colors.to_hex(color).upper()
+    if key not in used:
+        k = next((i for s in (COLORS, DEEP) for i, c in enumerate(s) if mpl.colors.to_hex(c).upper() == key), None)
+        m = MARKERS[k % len(MARKERS)] if k is not None else None
+        used[key] = m if m and m not in used.values() else next((q for q in MARKERS if q not in used.values()), 'o')
+    return used[key]
+
+
+def points(ax, x, y, yerr=None, color=None, marker=None, connect=False, label=None, **kw):
+    """点数少的实验值：空心点，几组点形状不同。connect=True 用细直线连点。"""
     color = color or ax._get_lines.get_next_color()
+    marker = marker or _marker(ax, color)
+    ax.__dict__.setdefault('_fs_pts', set()).add((marker, mpl.colors.to_hex(color)))
     kw = dict(dict(ms=4.2, mfc='white', mew=1, lw=1 if connect else 0, capsize=1.8,
                    elinewidth=.8, zorder=4), **kw)
     return ax.errorbar(x, y, yerr=yerr, fmt=marker + ('-' if connect else ''),
@@ -397,6 +416,9 @@ def _check(fig, name):
             if w > 1.5 and h > .25 * min(a.height, b.height):
                 out.append(f'文字相叠：{t.get_text()} 和 {u.get_text()}')
     for ax in fig.axes:
+        pts = getattr(ax, '_fs_pts', set())
+        if len({m for m, _ in pts}) < len(pts):
+            out.append('几组散点用了同一种形状')
         lg = ax.get_legend()
         if lg:
             box = lg.get_window_extent(ren)
@@ -421,6 +443,7 @@ def _check(fig, name):
 
 def save(fig, name, formats=('png', 'svg'), dpi=600):
     """排版、检查、导出。图按打印的实际大小导出，放进文档时不再缩放。"""
+    gate.need(name)
     fig.set_dpi(300)
     for ax in fig._fs['axs'].ravel():
         _ticks(ax)

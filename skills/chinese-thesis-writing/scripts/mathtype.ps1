@@ -3,15 +3,17 @@
 #   转换：        powershell -NoProfile -ExecutionPolicy Bypass -File mathtype.ps1 -Docx 论文.docx
 # 转换要有同名的“论文.公式.json”，由 build_docx.py 或 mathtype.py mark 生成。
 # 做法：每个公式先在一份空白稿里交给 MathType 转，转成了再搬进论文里记号的位置；转不成的，论文里仍是记号，不会留下半个公式。
-# 退出码：0 全部转成；1 有没转成的，或者转换用不了；3 没有装 MathType。
+# 退出码：0 全部转成；1 有没转成的，或者转换用不了；3 没有装 MathType，或者没有开工记录，见 gate.ps1。
 param([string]$Docx, [switch]$Check, [string]$Json = '')
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'word_close.ps1')
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
 
 if (-not (Test-Path 'Registry::HKEY_CLASSES_ROOT\Equation.DSMT4')) { Write-Output 'mathtype=没有装'; exit 3 }
 if (-not $Check -and -not $Docx) { Write-Output '要写 -Docx 或 -Check'; exit 1 }
+if (-not $Check) { . (Join-Path $PSScriptRoot 'gate.ps1'); Assert-Gate (Resolve-Path -LiteralPath $Docx).Path }
 
-$script:word = $null; $script:pad = $null; $doc = $null; $script:macro = $null
+$script:word = $null; $script:pad = $null; $doc = $null; $wordIds = Get-WordIds; $script:macro = $null
 $names = 'MTCommand_TeXToggle', 'MathTypeCommands.UILib.MTCommand_TeXToggle'
 
 function Open-Word {
@@ -102,9 +104,5 @@ try {
     }
 }
 catch { Write-Output ('出错：' + $_.Exception.Message) }
-finally {
-    try { if ($doc) { $doc.Close(0) } } catch {}
-    try { if ($script:pad) { $script:pad.Close(0) } } catch {}
-    try { if ($script:word) { $script:word.Quit(0) } } catch {}
-}
+finally { Close-Word $script:word @($doc, $script:pad) $wordIds }
 exit $code

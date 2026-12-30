@@ -25,7 +25,7 @@ MUST, REC, LOOK = '要改', '推荐', '看一眼'
 ABSTRACT = 0  # 中文摘要定好的字数，0 是按学校的规定
 REPORT = False                                      # 查的是普通报告
 BASIC = False                                       # 版面照用户的模板，只查换了模板也成立的几样
-ANY_TEMPLATE = set('''变量用斜体 化学式的数字用下标 上标和下标 不拆行的空格 汉字与英文、数字之间 中文里的标点 不连着敲空行 不用空格排位置 像标题却没用标题样式
+ANY_TEMPLATE = set('''变量用斜体 化学式的数字用下标 带编号的符号用下标 上标和下标 不拆行的空格 汉字与英文、数字之间 中文里的标点 不连着敲空行 不用空格排位置 像标题却没用标题样式
 公式的编号 没有图题的图 没有表题的表 图片清晰度 不超出左右页边距 提到的都存在 每个图、表都提到 用交叉引用 数值和单位之间 单位写法统一 英文缩写
 文献编号 引用和文献表对得上 文献号用交叉引用 编号按出现先后 目录与标题一致 目录页码 交叉引用没有坏 批注和修订 占位文字和提示框 隐藏文字和底色 文字颜色 混进来的字体'''.split())
 ONLY_THESIS = set('''编排顺序 每部分另起一页 从奇数页开始 奇偶页页眉分开 页眉文字 页眉样式 页码位置 页码编号 题名页、答辩委员会页 声明页
@@ -139,6 +139,7 @@ class Doc(object):
             elif t == 'color': o['color'] = 'auto' if at(e, 'themeColor') in ('text1', 'dark1') else at(e, 'val', 'auto')
             elif t == 'vertAlign': o['va'] = None if at(e, 'val') == 'baseline' else at(e, 'val')
             elif t == 'highlight': o['hl'] = at(e, 'val')
+            elif t == 'shd' and (at(e, 'fill') or 'auto').lower() not in ('auto', 'ffffff'): o['hl'] = at(e, 'fill')
         return o
 
     def pprops(self, p):
@@ -273,7 +274,9 @@ class Doc(object):
 
     def put(self, P, s, f):
         code = next((c for c in reversed(self._fields) if c['stage'] == 'res'), None)
-        for ch in s: P.chars.append(ch); P.fmt.append(f); P.fld.append(code)
+        for ch in s:
+            if ch in '\u200b\u200c\u200d\u2060\ufeff': continue      # 防断行的零宽字符，看不见，不参加比对
+            P.chars.append(ch); P.fmt.append(f); P.fld.append(code)
 
     def runs(self, node, P, extra):
         for e in node:
@@ -801,7 +804,10 @@ class Checker(object):
         scan(r, zh, r'"[^"]*"', '用了直引号')
         r = rule(C, '汉字与英文、数字之间', '不手打空格'); ps = [P for P in zh if P.kind in ('text', 'item', 'where', 'cap')]
         def typed(P, m): return not (P.kind == 'cap' and P.cap and m.start() <= CAP.match(P.text).end() + 1)
-        scan(r, ps, r'(?<![图表式])(?<=[%s])[ \u00a0]+[A-Za-z0-9]|[A-Za-z0-9%%][ \u00a0]+(?=[%s])' % (HAN, HAN), '', typed)
+        scan(r, ps, r'(?<![图表式])(?<=[%s])[ \u00a0]+[A-Za-z0-9]|[A-Za-z0-9][ \u00a0]+(?=[%s])' % (HAN, HAN), '', typed)
+        scan(r, ps, r'%%(?!\u00a0[%s])[ \u00a0]*(?=[%s])' % (HAN, HAN), '“%”和后面的汉字之间要有一个不间断空格', typed)
+        scan(r, ps, r'℃(?!\u00a0[%s])[ \u00a0\u3000]*(?=[%s])' % (HAN, HAN), '“℃”和后面的汉字之间要有一个不间断空格', typed)
+        scan(r, ps, r'℃[ \u00a0\u3000]+(?=[，。；：、）])', '“℃”和后面的标点之间不得有空格')
         ps = [P for P in body if P.p.get('autoSpaceDE') is False or P.p.get('autoSpaceDN') is False]
         if ps: r.hit('共 %d 段，如%s' % (len(ps), where(ps[0])), '关掉了“自动调整中文与西文、数字的间距”')
         scan(rule(C, '连字符', '汉字之间的连字符用宋体'), zh, r'(?<=[%s])-(?=[%s])' % (HAN, HAN), '现在是英文字体', lambda P, m: not is_song(char_font('-', P.fmt[m.start()])))
@@ -809,6 +815,7 @@ class Checker(object):
         ps = [(P, m) for P in zh if P.kind != 'cell' for m in re.finditer(r'\d (?=%s(?![A-Za-z]))' % UNIT, P.masked)]
         if ps: r.hit('共 %d 处，如%s' % (len(ps), where(ps[0][0])), quote(ps[0][0], *ps[0][1].span()) + '用的是普通空格，可能被拆到两行')
         scan(rule(C, '上标和下标', '用 Word 的上标、下标功能，不直接输入上下标字符'), zh + [P for P in d.paras if P.part['key'] in ('abs_en', 'symbols')], '[\u00b2\u00b3\u00b9\u2070-\u209c]+', '是直接输入的上下标字符')
+        scan(rule(C, '带编号的符号用下标', '如 R_1、R_2、H_a、H_b', LOOK), zh, r'(?<![A-Za-z])H[a-e](?![A-Za-z])|(?<![A-Za-z])[A-Z]{3,5}-d\d(?!\d)', '编号没有设成下标', lambda P, m: P.fmt[m.end() - 1].get('va') != 'subscript')
         scan(rule(C, '化学式的数字用下标', '化学式正体，数字用下标', LOOK), zh, CHEM, '数字没有设成下标', lambda P, m: any(P.text[i].isdigit() and P.fmt[i].get('va') != 'subscript' for i in range(*m.span())))
         used = [P for P in d.paras if NOTE in P.text]
         if used:
@@ -1047,6 +1054,7 @@ class Checker(object):
         r3 = rule(C, '表的宽度', '与正文同宽，15.8 cm'); r4 = rule(C, '表内文字', '五号，1.2 倍行距，左右和上下都居中，首行不缩进，表头不加粗；排不下可以小些，不小于七号')
         r5 = rule(C, '空格子', '没有内容的格填“—”'); r6 = rule(C, '一行不拆到两页', '表格的行不允许跨页断开；跨页时重复表头')
         r7 = rule(C, '表头里的单位', '用斜线隔开，如“温度 T / ℃”'); r8 = rule(C, '表后正文', '与表间隔 0.5 行（6 磅）；落在下一页开头时不加', LOOK); r9 = rule(C, '没有表题的表', '每张表都要有表题', LOOK)
+        r10 = rule(C, '数据第一行的间距', '不贴着表头下面的线，段前不小于表头'); r11 = rule(C, '表头里的斜线', '两侧各一个 Times New Roman 的半角空格，和单位之间用不间断空格'); r12 = rule(C, '表头的行数', '一格不超过两行', LOOK)
         for i, (kind, B) in enumerate(bl):
             if kind != 't' or B['pic'] or B['part']['key'] != 'chapter': continue
             if len(B['rows']) == 1 and any(o['kind'] in ('eq', 'omml') for P in B['paras'] for o in P.objs): continue      # 用表格排的公式
@@ -1063,6 +1071,23 @@ class Checker(object):
             grid = sum(num(at(g, 'w')) for g in B['el'].findall(W + 'tblGrid/' + W + 'gridCol'))
             wd = v if at(tw, 'type') == 'dxa' and v else 8959 * v / 5000.0 if at(tw, 'type') == 'pct' and v else grid
             if wd and not near(wd, 8959, 80) and not d.sec[min(B['sec'], len(d.sec) - 1)]['land']: r3.hit(nm, '现在宽 %.1f cm' % cm(wd))
+            heads = [P for c in B['rows'][0]['cells'] for P in c['paras'] if P.t]; datas = [P for row in B['rows'][1:2] for c in row['cells'] for P in c['paras'][:1] if P.t]
+            if heads and datas:
+                hb, db = (collections.Counter(lead(P, 'before') for P in L).most_common(1)[0][0] for L in (heads, datas))
+                if db < hb - 10: r10.hit(nm, '表头段前 %s 磅，数据第一行 %s 磅' % (pt(hb / 20.0), pt(db / 20.0)))
+            cw = [num(at(g, 'w')) for g in B['el'].findall(W + 'tblGrid/' + W + 'gridCol')]
+            for c in B['rows'][0]['cells']:
+                pos = '第 1 行第 %d 格' % (c['c'] + 1); lines = 0; tcw = c['el'].find(W + 'tcPr/' + W + 'tcW')
+                wd1 = num(at(tcw, 'w')) if at(tcw, 'type') == 'dxa' else cw[c['c']] if c['c'] < len(cw) else 0
+                for P in c['paras']:
+                    if not P.t: continue
+                    for m in re.finditer(r'[ \u00a0\u3000]*/[ \u00a0\u3000]*', P.text):
+                        if not re.match(r'\(?(%s|%%)|[(A-Za-zμΩ°][^\u4e00-\u9fff]*$' % UNIT, P.text[m.end():]) or not (m.group()[0] != '/' or re.match(r'\(?(%s|%%)' % UNIT, P.text[m.end():])): continue
+                        g = m.group(); k = g.index('/')
+                        if len(g[:k]) != 1 or len(g[k + 1:]) != 1 or '\u3000' in g or any(ch != '/' and not is_tnr(char_font(' ', P.fmt[m.start() + i])) for i, ch in enumerate(g)): r11.hit(nm + ' ' + pos, quote(P) + '：“/”两侧要各一个 Times New Roman 的半角空格')
+                        elif g[k + 1:] != '\u00a0': r11.hit(nm + ' ' + pos, quote(P) + '：“/”和单位之间是普通空格，可能被拆到两行')
+                    if wd1: lines += guess_lines(P, wd1 - 80)
+                if lines > 2: r12.hit(nm + ' ' + pos, '按字宽估算有 %d 行' % lines)
             acc = collections.OrderedDict()
             for ri, row in enumerate(B['rows']):
                 for c in row['cells']:
@@ -1081,7 +1106,7 @@ class Checker(object):
                         if not near(first_line(P), 0, .05): bad.append('首行有缩进')
                         if line_of(P) != ('auto', 288): bad.append('行距是' + line_say(P))
                         if ri == 0 and any(f.get('b') for ch, f in zip(P.chars, P.fmt) if ch.strip()): bad.append('表头加粗了')
-                        if ri == 0 and re.search(r'[（(]\s*(%s|%%)[^（()）]*[)）]\s*$' % UNIT, P.t): r7.hit(nm + ' ' + pos, quote(P) + '的单位写在括号里')
+                        if ri == 0 and re.search(r'(?<!/)(?<!/[ \u00a0])[（(]\s*(%s|%%)[^（()）]*[)）]\s*$' % UNIT, P.t): r7.hit(nm + ' ' + pos, quote(P) + '的单位写在括号里')
                     for s in dict.fromkeys(bad): acc.setdefault(s, []).append(pos)
             for s, L in acc.items(): r4.hit(nm, s + '：' + '、'.join(L[:3]) + ('等 %d 格' % len(L) if len(L) > 3 else ''))
             if not all(on(row['el'].find(W + 'trPr/' + W + 'cantSplit')) for row in B['rows']): r6.hit(nm, '有的行允许拆到两页')
@@ -1162,6 +1187,7 @@ class Checker(object):
                 s = re.match(r'([ \u00a0]*)([(（])([a-z])([^()（）]*)([)）])', tail)
                 if s and (s.group(1) != '\u00a0' or s.group(2) + s.group(5) != '()'): r4.hit(w, quote(P, m.start(), m.end() + s.end()))
                 elif re.match(r'[a-z](?![a-zA-Z])', tail): r4.hit(w, quote(P, m.start(), m.end() + 1))
+                if s and re.match('[ ]?[%s]' % HAN, tail[s.end():]): r4.hit(w, quote(P, m.start(), m.end() + s.end() + 1) + '：“)”和后面的汉字之间要有一个不间断空格')
                 s = re.match(r'(?:[ \u00a0]*\([a-z]\))?\s*([~～、和与及至到])\s*[图表]?(\d*?)-?(\d+)' if REPORT else r'(?:[ \u00a0]*\([a-z]\))?\s*([~～、和与及至到])\s*[图表]?(\d+)-(\d+)', tail)
                 if s:      # “图2-1 ~ 图2-3”“图2-1、2-2”
                     c2, n2 = num(s.group(2)), int(s.group(3))
@@ -1189,7 +1215,7 @@ class Checker(object):
         r = rule(C, '数值和单位之间', '空一格，如“25 ℃”“20 mm”')
         scan(r, tx, pre + r'\d+(?:\.\d+)?(?:[kMGmμµnp](?:mol|Hz|Pa|eV|V|W|A|Ω|J|S|g)|mol|Hz|Pa|eV|Ω|[μµnckm]m|mL|min|dB|℃)(?![A-Za-z])')
         scan(r, tx, pre + r'\d+(?:\.\d+)?[VWJKhsgLm](?![A-Za-z0-9\-])', '', None, LOOK)
-        r = rule(C, '百分号、角度', '用半角，前面不空格'); scan(r, tx, r'\d[ \u00a0]+[%°％]'); scan(r, tx, '％', '用了全角百分号')
+        r = rule(C, '百分号、角度', '用半角，前面不空格'); scan(r, tx, r'\d[ \u00a0]+[%°％](?!·)'); scan(r, tx, r'\d ?%(?=·)', '“%”在复合单位里，和数值之间要有一个不间断空格'); scan(r, tx, '％', '用了全角百分号')
         den = r'(?:[kmμµ]?(?:mol|g|L|K)|[μµnck]?m[23]?|h|min|s|d|℃)(?![A-Za-z])'
         scan(rule(C, '复合单位', '用负指数，不用斜线，如 mol·L⁻¹'), tx, r'(?<![A-Za-z/])(?:[kMmμµ]?(?:mol|g|J|W|S|V|A|N|L|Pa|Ω)|[μµnck]?m[23]?|℃|K)/\(?' + den)
         r = rule(C, '数值范围', '用半角“~”，两侧各空一格，有单位的两端都写，如“5 mm ~ 15 mm”'); u = r'(?:%s|%%)(?![A-Za-z])' % UNIT
@@ -1198,15 +1224,24 @@ class Checker(object):
         scan(r, tx, r'(?<![\d.\-–图表式（(\[A-Za-z])\d+(?:\.\d+)?\s*%s?\s*[-–—]\s*\d+(?:\.\d+)?\s*%s' % ('(?:%s)' % u, u), '范围没有用“~”', lambda P, m: not any(f.get('va') for f in P.fmt[m.start():m.end()]))
         scan(rule(C, '小数点前的 0', '要写'), tx, r'(?:(?<=[%s\s（~=<>])|^)\.\d' % HAN)
         r = rule(C, '负号', '用“−”，不用连字符“-”'); scan(r, tx, r'(?:(?<=[%s（(~=<>≤≥\s])|^)(?<![图表式录])-(?=\d)(?!\d+-)' % HAN)
+        scan(r, tx, r'(?<=[%s])[ ]?−(?=\d)' % HAN, '负号和前面的汉字之间没有不间断空格')
         scan(r, tx, r'-(?=\d)', '上标或下标里的负号用了连字符', lambda P, m: P.fmt[m.start()].get('va') and not (m.start() and P.fmt[m.start() - 1].get('va') and P.text[m.start() - 1] in '0123456789]'))
         r = rule(C, '乘号', '用“×”，两侧各空一格'); scan(r, tx, r'\d\s*[xX*＊]\s*\d'); scan(r, tx, r'\S×|×\S', '“×”两侧要各空一格')
         scan(rule(C, '比例', '用半角冒号，如 3:2:1'), tx, r'\d\s*[：∶]\s*\d')
         r = rule(C, '比较符号', '两侧各空一格；< > 用 Times New Roman，≤ ≥ 用宋体'); scan(r, tx, r'[^\s（(“][<>≤≥]|[<>≤≥]\S', '两侧要各空一格')
         scan(r, tx, '[≤≥]', '不是宋体', lambda P, m: not is_song(char_font(m.group(), P.fmt[m.start()]))); scan(r, tx, '[<>]', '不是 Times New Roman', lambda P, m: not is_tnr(char_font(m.group(), P.fmt[m.start()])))
-        r = rule(C, '符号的字体', '×、·、− 用 Times New Roman；℃、—— 用宋体')
-        for s, ok, nm in (('×', is_tnr, 'Times New Roman'), ('·', is_tnr, 'Times New Roman'), ('−', is_tnr, 'Times New Roman'), ('℃', is_song, '宋体'), ('——', is_song, '宋体')):
+        r = rule(C, '符号的字体', '×、·、−、℃ 用 Times New Roman；—— 用宋体')
+        for s, ok, nm in (('×', is_tnr, 'Times New Roman'), ('·', is_tnr, 'Times New Roman'), ('−', is_tnr, 'Times New Roman'), ('——', is_song, '宋体')):
             bad = [(P, m) for P in tx for m in re.finditer(s, P.masked) if not ok(char_font(s[0], P.fmt[m.start()]))]
             if bad: r.hit('共 %d 处“%s”，如%s' % (len(bad), s, where(bad[0][0])), quote(bad[0][0], *bad[0][1].span()) + '，不是' + nm)
+        r = rule(C, '摄氏度', '用“℃”，西文字体和中文字体都设成 Times New Roman；PDF 里实际嵌入的字体用 check_pages.py 查')
+        bad = [(P, m) for P in tx for m in re.finditer('℃', P.masked) if not (is_tnr(P.fmt[m.start()].get('eastAsia')) and is_tnr(P.fmt[m.start()].get('hAnsi', P.fmt[m.start()].get('ascii'))))]
+        if bad: r.hit('共 %d 处“℃”，如%s' % (len(bad), where(bad[0][0])), quote(bad[0][0], *bad[0][1].span()) + '，不是两种字体都设成 Times New Roman')
+        two = [(P, m) for P in tx for m in re.finditer(r'[°º˚][ \u00a0]?C(?![A-Za-z])', P.masked)]
+        if two and '℃' in self.all: r.hit('共 %d 处，如%s' % (len(two), where(two[0][0])), quote(two[0][0], *two[0][1].span()) + '用了“°”加“C”，别处是“℃”，要统一')
+        r = rule(C, '撇号', '用“′”，紧跟字母，不放进上标')
+        scan(r, tx, r"(?<=[A-Za-zα-ωΑ-Ω])[′'’]+", '放进了上标', lambda P, m: P.fmt[m.start()].get('va') == 'superscript')
+        scan(r, tx, r"(?<![A-Za-zα-ωΑ-Ω])[A-Za-zα-ωΑ-Ω]['’](?![A-Za-z])", '不是“′”', lambda P, m: P.fmt[m.end() - 1].get('va') != 'superscript')
         r = rule(C, '单位写法统一', '全文只用一种，不混用中文单位和符号', LOOK)
         for z, s in (('小时', 'h'), ('分钟', 'min'), ('毫米', 'mm'), ('厘米', 'cm'), ('微米', 'μm'), ('摄氏度', '℃'), ('千克', 'kg'), ('毫升', 'mL')):
             if re.search(r'\d\s*%s(?![A-Za-z])' % s, self.all): scan(r, tx, r'\d\s*%s' % z, '别处用的是符号 ' + s)
@@ -1417,8 +1452,24 @@ def table_lines(d, B):
     return bad
 
 
+def guess_lines(P, room):
+    """按字宽估算这一段在宽 room（twip）的格子里排几行。"""
+    size = (body_size(P) or 21) * 10; n, x = 1, 0; t = list(zip(P.chars, P.fmt))
+    def wide(ch, f): return size * (1 if ord(ch) >= 0x2e80 else .25 if ch in ' \u00a0' else .28 if ch in '/·.,:;()' else .5) * (.65 if f.get('va') else 1)
+    atoms = []
+    for i, (ch, f) in enumerate(t):
+        if ch in ' /' and i and ord(t[i - 1][0]) >= 0x2e80: x0 = size * .25       # 汉字和西文之间 Word 自动加的空
+        else: x0 = 0
+        if ch == ' ' or ord(ch) >= 0x2e80 or not atoms or atoms[-1][1]: atoms.append([wide(ch, f) + x0, ch == ' ' or ord(ch) >= 0x2e80, ch == ' '])
+        else: atoms[-1][0] += wide(ch, f) + x0
+    for wd, cut, gap in atoms:
+        if x and x + wd > room * (1 if cut else .97) and not gap: n, x = n + 1, 0
+        x += wd
+    return n
+
+
 NOT_CHECKED = [
-    ('要看真实分页的', '每页页底的留白、图表落在哪一页、标题是否落在页底、表有没有跨页、目录页码与实际页码是否一致、题名和标题转行、是否真的从奇数页开始。页底留白用 check_pages.py 量，其余在 Word 里更新目录后逐页看 PDF'),
+    ('要看真实分页的', '每页页底的留白、图表落在哪一页、标题是否落在页底、表有没有跨页、目录页码与实际页码是否一致、题名和标题转行、是否真的从奇数页开始。页底留白、页眉下面的线和拆到两行的图号、单位、“——”用 check_pages.py 查，其余在 Word 里更新目录后逐页看 PDF'),
     ('图片里面的内容', '图内的字体字号、坐标框、坐标轴标题、单位、图例、比例尺、配色、线宽和刻度，分图对不对齐，坐标框是否居中'),
     ('MathType 公式里面', '公式里的字体字号、正体斜体、分数大小、长公式在哪里换行'),
     ('要懂内容才能判断的', '同一个符号是否只表示一个量、释义对不对、图题是否一看就懂、英文译得对不对'),

@@ -11,6 +11,7 @@
 import difflib, html, os, re, sys, zipfile
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gate
 from replace_text import DOC, paragraphs, text
 
 YELLOW, GREEN, GREY = 'yellow', 'green', 'lightGray'
@@ -144,4 +145,4 @@ if __name__ == '__main__':
     try: sys.stdout.reconfigure(encoding='utf-8')
     except AttributeError: pass
     if len(sys.argv) != 4: print(__doc__); sys.exit(2)
-    main(*sys.argv[1:])
+    gate.need(sys.argv[3]); main(*sys.argv[1:])

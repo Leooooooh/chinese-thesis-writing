@@ -10,6 +10,9 @@
 只用 Python 自带的库，3.8 以上都能跑。
 """
 import collections, difflib, html, json, os, re, sys, zipfile
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gate
 
 DOC = 'word/document.xml'
 TOK = re.compile(r'<w:p(?=[ >/])[^>]*?(/?)>|</w:p>|<w:r(?=[ >])[^>]*>|</w:r>|<w:rPr>(.*?)</w:rPr>|<w:t(?=[ >])[^>]*>([^<]*)</w:t>'
@@ -125,6 +128,6 @@ if __name__ == '__main__':
     try: sys.stdout.reconfigure(encoding='utf-8')
     except AttributeError: pass
     v = sys.argv[1:]
-    if len(v) == 4 and v[0] == 'replace': sys.exit(replace(*v[1:]))
+    if len(v) == 4 and v[0] == 'replace': gate.need(v[3]); sys.exit(replace(*v[1:]))
     if len(v) == 3 and v[0] == 'compare': sys.exit(compare(*v[1:]))
     print(__doc__); sys.exit(2)

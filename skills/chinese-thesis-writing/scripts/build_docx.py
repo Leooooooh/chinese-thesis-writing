@@ -14,6 +14,7 @@ sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from wordkit import *
+import gate
 
 MNS = 'http://schemas.openxmlformats.org/officeDocument/2006/math'
 BAD, NOTE = [], []
@@ -41,6 +42,7 @@ def eqtag(src, display, no=''):
 def formt(t):
     """换成 MathType 认得的写法，意思不变。"""
     t = re.sub(r'\\[dt]frac(?![A-Za-z])', r'\\frac', t); t = re.sub(r'\\(?:operatorname|textrm|mathsf)(?=\s*\{)', r'\\mathrm', t)
+    t = re.sub(r"\^\s*(?:\{\s*((?:\\prime(?![A-Za-z])|['′’]|\s)+)\}|(\\prime(?![A-Za-z])|['′’]))", lambda m: "'" * len(re.findall(r"\\prime|['′’]", m[1] or m[2])), t); t = re.sub('[′’]', "'", t)      # 撇号不放进上标
     t = re.sub(r'\\(erfc?)(?![A-Za-z])', r'\\mathrm{\1}', t); t = re.sub(r'\\(?:big|Big|bigg|Bigg|displaystyle|textstyle)(?![A-Za-z])', '', t)
     return re.sub(r'\\degree(?![A-Za-z])', r'{}^{\\circ}', t).strip()
 def latex(src):
@@ -135,9 +137,14 @@ def tidy(t):
     t = re.sub(r'\s*～\s*', ' ~ ', t).replace('∶', ':')
     t = re.sub(r'(?<=[\dA-Za-zÅ℃μΩ}）)])\s*×\s*(?=[\d*（(])', ' × ', t)
     t = re.sub(r'(?<![\dA-Za-z.\-–—)）}\]\u4e00-\u9fff])-(?=\d)', '−', t)
+    t = re.sub(r'(?<=[\u4e00-\u9fff])[ ]?−(?=\d)', NB + '−', t)
+    t = re.sub(r'(图[ \u00a0]*\d+[-‑]\d+[ \u00a0]*\([a-z]\))[ ]?(?=[\u4e00-\u9fff])', r'\1' + NB, t)
     t = re.sub(r'(?<=[\d⁰¹²³⁴⁵⁶⁷⁸⁹}）) ])(%s)([²³]?)/(%s)([²³]?)(?![A-Za-z/])' % (U1, U1), lambda m: f'{m[1]}{m[2]}·{m[3]}⁻{m[4] or "¹"}', t)
     t = re.sub(r'(图\s?\d+(?:-\d+)?)\s*[（(]([a-z])[）)]', lambda m: f'{m[1]}{NB}({m[2]})', t)
     t = re.sub(r'(?<=\([a-z]\))((?:[和、至])[（(][a-z][）)])+', lambda m: m[0].replace('（', '(').replace('）', ')'), t)
+    t = re.sub(r"(?<=\*)['’](?![A-Za-z])", '′', t)
+    t = re.sub(r'(?<=[\d \u00a0/(])°[ ]?C(?![A-Za-z])', '℃', t)
+    t = re.sub(r'℃[ \u00a0]*(?=[\u4e00-\u9fff])', '℃' + NB, t); t = re.sub(r'℃[ \u00a0]+(?=[，。；：、）])', '℃', t)
     return re.sub(r'(?<=[0-9⁰¹²³⁴⁵⁶⁷⁸⁹}>]) (?=%s(?![A-Za-z]))' % U1, NB, t)
 def inline(t, base='', refs=True, line=0):
     t = ''.join(x if x[:1] == '$' or x[:2] == '[@' else tidy(x) for x in re.split(r'(\$[^$]+\$|\[@[^\]]+\])', t.replace('\\*', '\ue000')))
@@ -145,7 +152,7 @@ def inline(t, base='', refs=True, line=0):
     for x in TOK.split(t):
         if not x: continue
         k = x.replace(' ', '').replace(NB, '')
-        if x[0] == '$' and len(x) > 2: out += eqtag(x[1:-1], False)
+        if x[0] == '$' and len(x) > 2: out += eqtag(x[1:-1], False); note(f'第 {line} 行的句子里有公式 {x}，改用普通文字加上下标；有分式、根号的改成单独一行的公式')
         elif x[:2] == '[@':
             ns = []
             for c in re.split(r'[,，;；、\s]+', x[1:-1]):
@@ -173,7 +180,8 @@ def inline(t, base='', refs=True, line=0):
             SEEN.setdefault(key, line)
             out += r('式（', base) + ref(MARK[key], key[1:]) + r('）', base) if key[0] == '式' else ref(MARK[key], key)
         elif x == '-': out += r(x, '<w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体"/>' + base)
-        elif x in ('——', '℃'): out += r(x, SONG + base)
+        elif x == '——': out += r(x, SONG + base)
+        elif x == '℃': out += r(x, TNR + base)
         else: out += r(x.replace('\ue000', '*'), base)
     return out
 def plain(t): return re.sub(r'\$|\*\*|[_^]\{([^}]*)\}|</?su[bp]>', lambda m: m[1] or '', t)
@@ -258,6 +266,7 @@ def mdtable(rows, ln):
     cells = [[c.strip().replace('\ue001', '|') for c in x.replace('\\|', '\ue001').strip().strip('|').split('|')] for x in rows]
     cells = [c for c in cells if not all(re.fullmatch(r':?-+:?', x) for x in c)]
     n = max(map(len, cells)); cells = [c + [''] * (n - len(c)) for c in cells]
+    cells[0] = [re.sub(r'(?:\s*/\s*(?=\(?(?:%s|%%)(?![A-Za-z]))|\s+/\s*(?=[(A-Za-zμΩ℃°%%][^\u4e00-\u9fff]*$))' % U1, ' /' + NB, c) for c in cells[0]]
     def wid(t): return sum(2 if ord(c) > 0x2E80 else 1 for c in plain(t))
     need = [max(min(max(wid(x) for x in col), 44), 6) for col in zip(*cells)]; tot = 8959
     w = [int(tot * x / sum(need)) for x in need]; w[-1] = tot - sum(w[:-1])
@@ -477,6 +486,7 @@ if __name__ == '__main__':
     if not a.out and not a.check: ap.error('要用 -o 写明存成哪个文件')
     try: sys.stdout.reconfigure(encoding='utf-8')
     except Exception: pass
+    gate.need(a.out or a.md[0], a.md[0])
     ok = build(a.md, a.out, a.thesis, a.toc, a.check)
     if BAD: print('有错，没有出文件：'); [print('- ' + x) for x in BAD]
     if NOTE: print('留意：'); [print('- ' + x) for x in NOTE]
