@@ -23,8 +23,8 @@
 | scripts/word_close.ps1 | 上面两个 ps1 收尾时关 Word 用，不单独运行；报“留意”的，说明 Word 没有关掉 |
 | scripts/check_pages.py | 量 PDF 每页的页底留白，列出超过两成、不在章末的页，--limit 改成别的比例，要 PyMuPDF |
 | scripts/check_format.py | 查格式，只报告，不改稿 |
-| scripts/check_figures.py | 按像素量每幅图：坐标框左右居不居中，上下有没有多余的空白；Word 里的矢量图压缩了没有，要 Pillow 和 numpy |
-| scripts/shrink_docx.py | 给排好的 Word 瘦身，另存一份；不加参数时图的像素不变，加 --dpi 300 把过大的位图降下来 |
+| scripts/check_figures.py | 按像素量每幅图：左右的白边合不合适，上下有没有多余的空白；Word 里的矢量图压缩了没有，要 Pillow 和 numpy |
+| scripts/shrink_docx.py | 给排好的 Word 瘦身，另存一份；不加参数时图的像素不变，加 --dpi 300 把过大的照片降下来，带线条和文字的位图不降 |
 | scripts/fit_image.py | 算只有图片的图该排多宽，也能裁图，要 Pillow |
 | scripts/figstyle.py | 重画数据图的样式，要 numpy 和 matplotlib，用法在 figure-style.md |
 | scripts/replace_text.py | 只换文字；也能把新旧两份逐段比对 |
@@ -158,7 +158,7 @@ PDF 里别人的姓名、题目和正文，一处不得留在模板和成稿里�
    - 末页只剩几行的，尤其是中英文摘要各自多出一页的，先把文字收紧到少一页，不得改字号和行距。
    - 图里的字比正文大、或者小得看不清的，照 figures.md 第二节重算宽度；图和图题分在两页的，用“与下段同页”。
 5. 脚本查完，必须打开 PDF 看图、公式和表显示得对不对。没有真正的 Word 或 WPS、没有论文字体的环境，转出来的 PDF 分页是错的，不得拿它判断页数、留白和目录页码；这几项请作者看。
-6. 最后给 Word 瘦身：`python scripts/shrink_docx.py 论文.docx`，它把矢量图压缩、PNG 无损重新编码，像素不变，另存一份。瘦身后仍超过 20 MB 的，加 `--dpi 300` 再做一次，把过大的位图按排出来的大小降到 300 dpi，放大了和原图并排看，文字和线条没有差别才用。Word 每存一次，矢量图可能又变回没有压缩的，所以放在最后；瘦身后的那份打开看过，换成正式的名字。交给用户的 Word 只有这一份，没有瘦身的留在“过程/”里。
+6. 最后给 Word 瘦身：`python scripts/shrink_docx.py 论文.docx`，它把矢量图压缩、PNG 无损重新编码，像素不变，另存一份。瘦身后仍超过 20 MB 的，加 `--dpi 300` 再做一次，把过大的照片按排出来的大小降到 300 dpi，带线条和文字的位图保持原来的分辨率；放大了和原图并排看，没有差别才用。Word 每存一次，矢量图可能又变回没有压缩的，所以放在最后；瘦身后的那份打开看过，换成正式的名字。交给用户的 Word 只有这一份，没有瘦身的留在“过程/”里。
 
 ### 页底留白
 

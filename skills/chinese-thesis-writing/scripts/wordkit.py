@@ -128,8 +128,8 @@ TNR = '<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia=
 def cite(n): return r('[', SUP) + fld(f'REF Lit{n} \\h \\* CHARFORMAT', str(n), SUP) + r(']', SUP)
 def ref(name, shown): return fld(f'REF {name} \\h', shown)
 def no(kind, chap, n): return r(f'{chap}-') + fld(f'SEQ {kind}{chap} \\* ARABIC', str(n))   # 每章一个序列，如“图2”，章内自动编号
-def capfig(chap, n, text): return p(bm(f'Fig{chap}_{n}', r('图') + no('图', chap, n)) + r(NB + text), 'CapF')
-def captab(chap, n, text): return p(bm(f'Tab{chap}_{n}', r('表') + no('表', chap, n)) + r(NB + text), 'CapT')
+def capfig(chap, n, text): return p(bm(f'Fig{chap}_{n}', r('图') + no('图', chap, n)) + r(' ' + text), 'CapF')
+def captab(chap, n, text): return p(bm(f'Tab{chap}_{n}', r('表') + no('表', chap, n)) + r(' ' + text), 'CapT')
 def eq(chap, n):
     return p(r('\t【在这里插入 MathType 公式，删掉这几个字】\t（') + bm(f'Eq{chap}_{n}', no('公式', chap, n)) + r('）'), 'Eq')
 

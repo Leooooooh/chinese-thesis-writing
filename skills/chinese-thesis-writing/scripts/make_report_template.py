@@ -34,7 +34,7 @@ END = (f'<w:sectPr><w:footerReference w:type="default" r:id="{foot}"/><w:footnot
        '<w:cols w:space="425"/><w:docGrid w:linePitch="384" w:charSpace="7430"/></w:sectPr>')
 
 def n1(kind, n): return fld(f'SEQ {kind} \\* ARABIC', str(n))
-def cap(kind, mark, n, text, style, ppr=''): return p(bm(mark, r(kind) + n1(kind, n)) + r(NB + text), style, ppr)
+def cap(kind, mark, n, text, style, ppr=''): return p(bm(mark, r(kind) + n1(kind, n)) + r(' ' + text), style, ppr)
 def head(level, text, mark): return p(bm(mark, r(text)), str(level))
 
 add(p('【报告题目】', 'Title0'), p('【作者】  【日期】', 'Info0'))

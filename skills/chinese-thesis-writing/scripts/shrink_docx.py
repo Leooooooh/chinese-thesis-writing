@@ -3,7 +3,7 @@
 
 用法：python shrink_docx.py 论文.docx [-o 论文_瘦身.docx] [--dpi 300]
 不加 --dpi：里面的内容重新压缩，PNG 图重新编码，每幅都逐像素比过，像素一个不变。主要用在矢量图存进 Word 时没有压缩的稿子。
-加 --dpi 300：再把过大的位图按排出来的大小降到 300 dpi，矢量图旁边那幅备用的 PNG 降到 150 dpi，矢量图不动。分辨率不到的不动，裁切过的图按裁切前的大小算。
+加 --dpi 300：再把过大的照片按排出来的大小降到 300 dpi，带线条和文字的位图不降，矢量图旁边那幅备用的 PNG 降到 150 dpi，矢量图不动。分辨率不到的不动，裁切过的图按裁切前的大小算。
 PNG 和 JPG 要 Pillow，没有的只重新压缩。没有变小的，保留原来的。
 Word 再存一次，矢量图可能又变回没有压缩的，所以放在最后一步。
 """
@@ -47,6 +47,12 @@ def sizes(z):
     return {k: v for k, v in out.items() if k not in skip}
 
 
+def drawn(im):
+    """是不是画出来的图或带字的图：纯白或某一种颜色占了一成五以上的，算；照片里很少有一大片完全一样的颜色。"""
+    n = im.convert('RGB').resize((min(im.width, 800), min(im.height, 800)), 0); c = n.getcolors(n.width * n.height)
+    return max(k for k, _ in c) > .15 * n.width * n.height
+
+
 def lower(b, size, dpi):
     """把位图降到 dpi，格式不变；分辨率本来不高的、没有变小的，原样返回。"""
     from PIL import Image
@@ -69,7 +75,7 @@ def lower(b, size, dpi):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('docx'); ap.add_argument('-o', '--out'); ap.add_argument('--dpi', type=int, help='过大的位图降到多少 dpi，不得低于 300'); a = ap.parse_args()
+    ap.add_argument('docx'); ap.add_argument('-o', '--out'); ap.add_argument('--dpi', type=int, help='过大的照片降到多少 dpi，不得低于 300'); a = ap.parse_args()
     try: sys.stdout.reconfigure(encoding='utf-8')
     except AttributeError: pass
     out = a.out or re.sub(r'\.docx$', '', a.docx, flags=re.I) + '_瘦身.docx'
@@ -86,7 +92,9 @@ def main():
         for i in z.infolist():
             b = z.read(i); f = i.filename
             if f in big and re.search(r'\.(png|jpe?g)$', f, re.I):
-                n = lower(b, big[f], 150 if big[f][2] else a.dpi)
+                from PIL import Image; Image.MAX_IMAGE_PIXELS = None
+                line = not big[f][2] and drawn(Image.open(io.BytesIO(b)))
+                n = b if line else lower(b, big[f], 150 if big[f][2] else a.dpi)
                 if n is not b: less.append(f); b = n
             if PIL and f.lower().endswith('.png') and f not in less: n = png(b); changed += n is not b; b = n
             k = zipfile.ZipInfo(f, i.date_time); k.compress_type = zipfile.ZIP_DEFLATED; k.external_attr = i.external_attr

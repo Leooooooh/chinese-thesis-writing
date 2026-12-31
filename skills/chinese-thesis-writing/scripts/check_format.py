@@ -802,12 +802,12 @@ class Checker(object):
         scan(r, zh, r'(?<=[%s])\.(?=\s*$|\s*[%s])' % (HAN, HAN), '用了半角句点')
         scan(r, zh, r'\([^()（）]*[%s][^()（）]*\)' % HAN, '用了半角括号', lambda P, m: P.kind != 'sub')
         scan(r, zh, r'"[^"]*"', '用了直引号')
-        r = rule(C, '汉字与英文、数字之间', '不手打空格'); ps = [P for P in zh if P.kind in ('text', 'item', 'where', 'cap')]
+        r = rule(C, '汉字与英文、数字之间', '不手打空格'); rs = rule(C, '“%”“℃”后面的空格', '推荐规范：和后面的汉字之间加一个不间断空格，后面是标点的不加', REC); ps = [P for P in zh if P.kind in ('text', 'item', 'where', 'cap')]
         def typed(P, m): return not (P.kind == 'cap' and P.cap and m.start() <= CAP.match(P.text).end() + 1)
         scan(r, ps, r'(?<![图表式])(?<=[%s])[ \u00a0]+[A-Za-z0-9]|[A-Za-z0-9][ \u00a0]+(?=[%s])' % (HAN, HAN), '', typed)
-        scan(r, ps, r'%%(?!\u00a0[%s])[ \u00a0]*(?=[%s])' % (HAN, HAN), '“%”和后面的汉字之间要有一个不间断空格', typed)
-        scan(r, ps, r'℃(?!\u00a0[%s])[ \u00a0\u3000]*(?=[%s])' % (HAN, HAN), '“℃”和后面的汉字之间要有一个不间断空格', typed)
-        scan(r, ps, r'℃[ \u00a0\u3000]+(?=[，。；：、）])', '“℃”和后面的标点之间不得有空格')
+        scan(rs, ps, r'%%(?!\u00a0[%s])[ \u00a0]*(?=[%s])' % (HAN, HAN), '“%”和后面的汉字之间要有一个不间断空格', typed)
+        scan(rs, ps, r'℃(?!\u00a0[%s])[ \u00a0\u3000]*(?=[%s])' % (HAN, HAN), '“℃”和后面的汉字之间要有一个不间断空格', typed)
+        scan(rs, ps, r'℃[ \u00a0\u3000]+(?=[，。；：、）])', '“℃”和后面的标点之间不得有空格')
         ps = [P for P in body if P.p.get('autoSpaceDE') is False or P.p.get('autoSpaceDN') is False]
         if ps: r.hit('共 %d 段，如%s' % (len(ps), where(ps[0])), '关掉了“自动调整中文与西文、数字的间距”')
         scan(rule(C, '连字符', '汉字之间的连字符用宋体'), zh, r'(?<=[%s])-(?=[%s])' % (HAN, HAN), '现在是英文字体', lambda P, m: not is_song(char_font('-', P.fmt[m.start()])))
@@ -978,7 +978,7 @@ class Checker(object):
             if n != want: rn[k].hit(w, '编号不连续，按顺序应是 ' + tag(k, c, want))
         for k in '图表':
             r1 = rule(k, k + '题格式', '五号，1.2 倍行距，居中，不缩进，末尾不加标点')
-            r2 = rule(k, k + '号后的空格', '后面是汉字，用一个不间断空格；后面是英文或数字，用两个；“%s”字和编号之间不空' % k)
+            r2 = rule(k, k + '号的写法', '“%s”字和编号之间不空，编号中间用“-”' % k); r5 = rule(k, k + '号后的空格', '推荐规范：后面是汉字，用一个普通空格；后面是英文或数字，用两个不间断空格', REC)
             r3 = rule(k, k + '题的间距', '图和图题之间 0.5 行，图题下方 0.5 行（0.5 行是 6 磅）' if k == '图' else '段前 0.5 行（6 磅），段后不超过 0.25 行（3 磅）')
             r4 = rule(k, '表题段后', '推荐规范：0.25 行（3 磅）', REC) if k == '表' else None
             for P in self.cap[k].values():
@@ -994,8 +994,9 @@ class Checker(object):
                 if m.group(2): r2.hit(w, '“%s”和编号之间有空格' % k)
                 if (m.group(4) or '-') not in '-‑': r2.hit(w, '编号中间要用“-”，现在是“%s”' % m.group(4))
                 want = 2 if re.match('[A-Za-z0-9α-ωΑ-Ω]', name) else 1
-                if name and len(sp) != want: r2.hit(w, '空了 %d 格，应空 %d 格' % (len(sp), want))
-                elif sp.strip('\u00a0'): r2.hit(w, '用的是普通空格，不是不间断空格')
+                if name and len(sp) != want: r5.hit(w, '空了 %d 格，应空 %d 格' % (len(sp), want))
+                elif want == 1 and sp != ' ': r5.hit(w, '用的不是普通空格')
+                elif want == 2 and sp != '\u00a0\u00a0': r5.hit(w, '用的不是不间断空格')
                 i = self.order.get(id(P))
                 if i is None: continue
                 if k == '图':
@@ -1054,7 +1055,7 @@ class Checker(object):
         r3 = rule(C, '表的宽度', '与正文同宽，15.8 cm'); r4 = rule(C, '表内文字', '五号，1.2 倍行距，左右和上下都居中，首行不缩进，表头不加粗；排不下可以小些，不小于七号')
         r5 = rule(C, '空格子', '没有内容的格填“—”'); r6 = rule(C, '一行不拆到两页', '表格的行不允许跨页断开；跨页时重复表头')
         r7 = rule(C, '表头里的单位', '用斜线隔开，如“温度 T / ℃”'); r8 = rule(C, '表后正文', '与表间隔 0.5 行（6 磅）；落在下一页开头时不加', LOOK); r9 = rule(C, '没有表题的表', '每张表都要有表题', LOOK)
-        r10 = rule(C, '数据第一行的间距', '不贴着表头下面的线，段前不小于表头'); r11 = rule(C, '表头里的斜线', '两侧各一个 Times New Roman 的半角空格，和单位之间用不间断空格'); r12 = rule(C, '表头的行数', '一格不超过两行', LOOK)
+        r10 = rule(C, '数据第一行的间距', '推荐规范：不贴着表头下面的线，段前不小于表头', REC); r11 = rule(C, '表头里的斜线', '两侧各一个 Times New Roman 的半角空格，和单位之间用不间断空格'); r12 = rule(C, '表头的行数', '一格不超过两行', LOOK)
         for i, (kind, B) in enumerate(bl):
             if kind != 't' or B['pic'] or B['part']['key'] != 'chapter': continue
             if len(B['rows']) == 1 and any(o['kind'] in ('eq', 'omml') for P in B['paras'] for o in P.objs): continue      # 用表格排的公式
@@ -1171,7 +1172,7 @@ class Checker(object):
     def mention(self):
         C = '提到图、表、公式'; rule, where = self.rep.rule, self.where; ps = [P for P in self.zh if P.kind in ('text', 'item', 'where', 'cell')]
         r1 = rule(C, '提到的都存在', '正文提到的图、表、公式都要有'); r2 = rule(C, '每个图、表都提到', '正文里都要提到，先提到再出现')
-        r3 = rule(C, '图号、表号的写法', '写成“图2-5”“表3-1”，字和编号之间不空格，中间用“-”'); r4 = rule(C, '提到分图', '写成“图3-8 (a)”，编号和半角括号之间加一个不间断空格')
+        r3 = rule(C, '图号、表号的写法', '写成“图2-5”“表3-1”，字和编号之间不空格，中间用“-”'); r4 = rule(C, '提到分图', '写成“图3-8 (a)”，编号和半角括号之间加一个不间断空格'); r9 = rule(C, '分图括号后面的空格', '推荐规范：“)”和后面的汉字之间加一个不间断空格', REC)
         r5 = rule(C, '提到公式', '写成“式（2-3）”或“公式（2-3）”，全文只用一种'); r6 = rule(C, '用交叉引用', '图号、表号、公式号用 Word 交叉引用')
         r7 = rule(C, '图表不跨节', '图表紧跟提到它的文字，不跨节', LOOK); r8 = rule(C, '公式写“式”', '推荐规范：写“式（2-3）”，不写“公式（2-3）”', REC)
         said, plain, way = {}, [], collections.Counter()
@@ -1187,7 +1188,7 @@ class Checker(object):
                 s = re.match(r'([ \u00a0]*)([(（])([a-z])([^()（）]*)([)）])', tail)
                 if s and (s.group(1) != '\u00a0' or s.group(2) + s.group(5) != '()'): r4.hit(w, quote(P, m.start(), m.end() + s.end()))
                 elif re.match(r'[a-z](?![a-zA-Z])', tail): r4.hit(w, quote(P, m.start(), m.end() + 1))
-                if s and re.match('[ ]?[%s]' % HAN, tail[s.end():]): r4.hit(w, quote(P, m.start(), m.end() + s.end() + 1) + '：“)”和后面的汉字之间要有一个不间断空格')
+                if s and re.match('[ ]?[%s]' % HAN, tail[s.end():]): r9.hit(w, quote(P, m.start(), m.end() + s.end() + 1) + '：“)”和后面的汉字之间要有一个不间断空格')
                 s = re.match(r'(?:[ \u00a0]*\([a-z]\))?\s*([~～、和与及至到])\s*[图表]?(\d*?)-?(\d+)' if REPORT else r'(?:[ \u00a0]*\([a-z]\))?\s*([~～、和与及至到])\s*[图表]?(\d+)-(\d+)', tail)
                 if s:      # “图2-1 ~ 图2-3”“图2-1、2-2”
                     c2, n2 = num(s.group(2)), int(s.group(3))
@@ -1224,7 +1225,7 @@ class Checker(object):
         scan(r, tx, r'(?<![\d.\-–图表式（(\[A-Za-z])\d+(?:\.\d+)?\s*%s?\s*[-–—]\s*\d+(?:\.\d+)?\s*%s' % ('(?:%s)' % u, u), '范围没有用“~”', lambda P, m: not any(f.get('va') for f in P.fmt[m.start():m.end()]))
         scan(rule(C, '小数点前的 0', '要写'), tx, r'(?:(?<=[%s\s（~=<>])|^)\.\d' % HAN)
         r = rule(C, '负号', '用“−”，不用连字符“-”'); scan(r, tx, r'(?:(?<=[%s（(~=<>≤≥\s])|^)(?<![图表式录])-(?=\d)(?!\d+-)' % HAN)
-        scan(r, tx, r'(?<=[%s])[ ]?−(?=\d)' % HAN, '负号和前面的汉字之间没有不间断空格')
+        scan(rule(C, '负号前面的空格', '推荐规范：和前面的汉字之间加一个不间断空格', REC), tx, r'(?<=[%s])[ ]?−(?=\d)' % HAN, '负号和前面的汉字之间没有不间断空格')
         scan(r, tx, r'-(?=\d)', '上标或下标里的负号用了连字符', lambda P, m: P.fmt[m.start()].get('va') and not (m.start() and P.fmt[m.start() - 1].get('va') and P.text[m.start() - 1] in '0123456789]'))
         r = rule(C, '乘号', '用“×”，两侧各空一格'); scan(r, tx, r'\d\s*[xX*＊]\s*\d'); scan(r, tx, r'\S×|×\S', '“×”两侧要各空一格')
         scan(rule(C, '比例', '用半角冒号，如 3:2:1'), tx, r'\d\s*[：∶]\s*\d')

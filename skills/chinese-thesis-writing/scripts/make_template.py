@@ -81,7 +81,7 @@ def body():
     add(p(r('【带分图的图】如') + ref('Fig2_2', '图2-2') + r(NB + '(a)和') + ref('Fig2_2', '图2-2') + r(NB + '(b)所示。')))
     def sub(letter): return p(pic('rGray', 6.6, 4.6, '占位图'), 'Fig', '<w:spacing w:beforeLines="50" w:before="120" w:afterLines="0" w:after="0" w:line="240" w:lineRule="auto"/>') + p(f'({letter}) 【分图题】', 'CapS')
     add(table([4479, 4480], [(sub('a'), sub('b'))], three=False))
-    add(p(bm('Fig2_2', r('图') + no('图', 2, 2)) + r(NB + '【总图题】'), 'CapF', '<w:spacing w:beforeLines="50" w:before="120" w:afterLines="50" w:after="120" w:line="288" w:lineRule="auto"/>'))
+    add(p(bm('Fig2_2', r('图') + no('图', 2, 2)) + r(' ' + '【总图题】'), 'CapF', '<w:spacing w:beforeLines="50" w:before="120" w:afterLines="50" w:after="120" w:line="288" w:lineRule="auto"/>'))
     add(h(3, '2.1.2', '【三级标题】', '【Level 3 Heading】', 'Sec2_1_2'))
     add(p(r('【正文先提到表，表再出现】，见') + ref('Tab2_1', '表2-1') + r('。')))
     add(captab(2, 1, '【表题，末尾不加标点】'))

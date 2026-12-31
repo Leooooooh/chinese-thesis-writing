@@ -418,7 +418,7 @@ def _check(fig, name):
     for ax in fig.axes:
         pts = getattr(ax, '_fs_pts', set())
         if len({m for m, _ in pts}) < len(pts):
-            out.append('几组散点用了同一种形状')
+            out.append('推荐：几组散点换用不同的形状')
         lg = ax.get_legend()
         if lg:
             box = lg.get_window_extent(ren)

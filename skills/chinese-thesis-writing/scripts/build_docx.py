@@ -260,7 +260,7 @@ def capnum(kind, key):
     return ('' if kind == '式' else r(kind)) + fld(f'SEQ {label} \\* ARABIC', s)
 
 def caption(kind, key, text, ln, sub=False):
-    return p(bm(MARK[key], capnum(kind, key)) + r(NB + (NB if re.match(r'[A-Za-z0-9(]', text) else '')) + inline(text, '', False, ln), 'CapF' if kind == '图' else 'CapT', *(['<w:spacing w:beforeLines="50" w:before="120" w:afterLines="50" w:after="120" w:line="288" w:lineRule="auto"/>'] if sub else []))
+    return p(bm(MARK[key], capnum(kind, key)) + r(NB * 2 if re.match(r'[A-Za-z0-9α-ωΑ-Ω]', text.lstrip('*')) else ' ') + inline(text, '', False, ln), 'CapF' if kind == '图' else 'CapT', *(['<w:spacing w:beforeLines="50" w:before="120" w:afterLines="50" w:after="120" w:line="288" w:lineRule="auto"/>'] if sub else []))
 
 def mdtable(rows, ln):
     cells = [[c.strip().replace('\ue001', '|') for c in x.replace('\\|', '\ue001').strip().strip('|').split('|')] for x in rows]

@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""按像素量每幅图：坐标框左右的空白是不是相等，上下有没有多余的空白；再看 Word 里的矢量图压缩了没有。只看，不改。
+"""按像素量每幅图：左右的白边合不合适，上下有没有多余的空白；再看 Word 里的矢量图压缩了没有。只看，不改。
 
 用法：python check_figures.py 论文.docx        也可以给一幅或几幅 PNG、JPG
-要 Pillow 和 numpy。左右空白从最左边的坐标框量到图片左边，从最右边的坐标框量到图片右边，组图按整组量；色标不算坐标框。
-没有坐标框的图（照片、示意图）按画出来的内容量。示意图、照片里的框可能认错，断开的坐标轴认不出坐标框，先看图再改。有列出来的，退出码 1。
+要 Pillow 和 numpy。左边应裁到纵轴名的边缘，右边补到和“纵轴名到坐标框”一样宽，坐标框在正中；组图按整组量，色标不算坐标框，右边的色标更宽的，两边都按它算。
+没有坐标框的图（照片、示意图）左右应裁到内容的边缘。白边都是推荐的做法，师兄师姐或学校另有样子的照他们的。示意图、照片里的框可能认错，断开的坐标轴认不出坐标框，先看图再改。只有矢量图没压缩的，退出码 1。
 """
 import argparse, io, os, re, sys, zipfile
 import xml.etree.ElementTree as ET
@@ -27,7 +27,7 @@ def longest(col, gap):
 
 
 def measure(im):
-    """返回（左空白，右空白，上空白，下空白，有没有坐标框），单位像素。"""
+    """返回（左空白，右空白，上空白，下空白，有没有坐标框，内容到左边，内容到右边），单位像素。"""
     import numpy as np
     im = im.convert('RGBA'); bg = __import__('PIL.Image').Image.new('RGBA', im.size, 'white'); bg.alpha_composite(im)
     g = np.asarray(bg.convert('L')); h, w = g.shape; ink = g < 245
@@ -57,7 +57,7 @@ def measure(im):
     if frames and max(f[1] for f in frames) - min(f[0] for f in frames) < .55 * (xs[-1] - xs[0]): frames = []      # 示意图里的小方框
     if frames: L, Rr = min(f[0] for f in frames), w - 1 - max(f[1] for f in frames)
     else: L, Rr = int(xs[0]), int(w - 1 - xs[-1])
-    return L, Rr, int(ys[0]), int(h - 1 - ys[-1]), bool(frames)
+    return L, Rr, int(ys[0]), int(h - 1 - ys[-1]), bool(frames), int(xs[0]), int(w - 1 - xs[-1])
 
 
 def pictures(path):
@@ -89,7 +89,7 @@ def main():
     try:
         from PIL import Image; import numpy
     except ImportError: sys.exit('没有 Pillow 或 numpy，量不了，装上再量。')
-    Image.MAX_IMAGE_PIXELS = None; bad = n = 0
+    Image.MAX_IMAGE_PIXELS = None; bad = n = zipped = 0
     for path in a.file:
         svg = []
         if path.lower().endswith('.docx'): pics, svg = pictures(path)
@@ -100,15 +100,17 @@ def main():
             if any(box): im = im.crop((int(w * box[0]), int(h * box[1]), int(w * (1 - box[2])), int(h * (1 - box[3])))); w, h = im.size
             m = measure(im); n += 1
             if m is None: continue
-            k = cm / w; L, Rr, top, bot = (x * k for x in m[:4]); say = []
-            if abs(L - Rr) > SIDE: say.append('%s左边空 %.2f cm，右边空 %.2f cm，%s边再补 %.2f cm' % ('坐标框' if m[4] else '图的内容', L, Rr, '右' if L > Rr else '左', abs(L - Rr)))
+            k = cm / w; L, Rr, top, bot = (x * k for x in m[:4]); x0, x1 = m[5] * k, m[6] * k; say = []
+            want = max(L - x0, Rr - x1) if m[4] else 0            # 坐标框两边各该留多宽；没有坐标框的裁到边
+            for side, now in (('左', L), ('右', Rr)):
+                if abs(now - want) > SIDE: say.append('%s边%s %.2f cm' % (side, '多空了' if now > want else '要补', abs(now - want)))
             if top > EDGE: say.append('上边空 %.2f cm，要收紧' % top)
             if bot > EDGE: say.append('下边空 %.2f cm，要收紧' % bot)
             if say: bad += 1; print('- %s：%s' % (name, '；'.join(say)))
             elif a.all: print('  %s：左 %.2f，右 %.2f，上 %.2f，下 %.2f' % (name, L, Rr, top, bot))
         loose = [i for i in svg if i.compress_type == zipfile.ZIP_STORED]
-        if loose: bad += 1; print('- %d 幅矢量图存进 Word 时没有压缩，共 %.1f MB，用 shrink_docx.py 压缩' % (len(loose), sum(i.file_size for i in loose) / 1e6))
-    print('量了 %d 幅图，要改的 %d 处' % (n, bad)); sys.exit(1 if bad else 0)
+        if loose: zipped = 1; print('- 要改：%d 幅矢量图存进 Word 时没有压缩，共 %.1f MB，用 shrink_docx.py 压缩' % (len(loose), sum(i.file_size for i in loose) / 1e6))
+    print('量了 %d 幅图，和推荐的做法不一样的 %d 幅' % (n, bad)); sys.exit(1 if zipped else 0)
 
 
 if __name__ == '__main__': main()
