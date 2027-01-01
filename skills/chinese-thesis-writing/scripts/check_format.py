@@ -808,6 +808,10 @@ class Checker(object):
         scan(rs, ps, r'%%(?!\u00a0[%s])[ \u00a0]*(?=[%s])' % (HAN, HAN), '“%”和后面的汉字之间要有一个不间断空格', typed)
         scan(rs, ps, r'℃(?!\u00a0[%s])[ \u00a0\u3000]*(?=[%s])' % (HAN, HAN), '“℃”和后面的汉字之间要有一个不间断空格', typed)
         scan(rs, ps, r'℃[ \u00a0\u3000]+(?=[，。；：、）])', '“℃”和后面的标点之间不得有空格')
+        rs = rule(C, '符号作下标，后面的空格', '推荐规范：下标以“∞”这类符号结尾、后面直接接汉字的，中间加一个不间断空格，空格不设成下标', REC); ps = [P for P in zh if P.kind in ('text', 'item', 'where', 'cap')]
+        sub = lambda P, i: P.fmt[i].get('va') == 'subscript'
+        scan(rs, ps, r'[∞∗*′″+−±](?=[%s])' % HAN, '下标和后面的汉字之间要有一个不间断空格', lambda P, m: sub(P, m.start()) and not sub(P, m.end()))
+        scan(rs, ps, r'(?<=[∞∗*′″+−±])[ \u00a0]+(?=[%s])' % HAN, '空格要用一个不间断空格，而且不设成下标', lambda P, m: sub(P, m.start() - 1) and (m.group(0) != '\u00a0' or sub(P, m.start())))
         ps = [P for P in body if P.p.get('autoSpaceDE') is False or P.p.get('autoSpaceDN') is False]
         if ps: r.hit('共 %d 段，如%s' % (len(ps), where(ps[0])), '关掉了“自动调整中文与西文、数字的间距”')
         scan(rule(C, '连字符', '汉字之间的连字符用宋体'), zh, r'(?<=[%s])-(?=[%s])' % (HAN, HAN), '现在是英文字体', lambda P, m: not is_song(char_font('-', P.fmt[m.start()])))

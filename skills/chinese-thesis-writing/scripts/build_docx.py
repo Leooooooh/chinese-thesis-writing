@@ -144,6 +144,7 @@ def tidy(t):
     t = re.sub(r'(?<=\([a-z]\))((?:[和、至])[（(][a-z][）)])+', lambda m: m[0].replace('（', '(').replace('）', ')'), t)
     t = re.sub(r"(?<=\*)['’](?![A-Za-z])", '′', t)
     t = re.sub(r'(?<=[\d \u00a0/(])°[ ]?C(?![A-Za-z])', '℃', t)
+    t = re.sub(r'(_\{[^}]*[∞∗*′″+−±]\})[ \u00a0]*(?=[\u4e00-\u9fff])', r'\1' + NB, t)
     t = re.sub(r'℃[ \u00a0]*(?=[\u4e00-\u9fff])', '℃' + NB, t); t = re.sub(r'℃[ \u00a0]+(?=[，。；：、）])', '℃', t)
     return re.sub(r'(?<=[0-9⁰¹²³⁴⁵⁶⁷⁸⁹}>]) (?=%s(?![A-Za-z]))' % U1, NB, t)
 def inline(t, base='', refs=True, line=0):

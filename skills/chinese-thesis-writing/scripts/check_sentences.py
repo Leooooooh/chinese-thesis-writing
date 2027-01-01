@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""列出没有分句、又不到一行 80% 的论述句（A-P4-1a），再列出要逐处判断的分号和用词（A-P1-12、A-P4-4、A-P4-6）。
+"""列出没有分句、又不到一行 80% 的论述句（A-P4-1a），再列出要逐处判断的分号和用词（A-P1-12、A-P4-2、A-P4-4、A-P4-6）。
 用法：python check_sentences.py 论文.docx [--line 37]    --line 是正文一行的汉字数"""
 import argparse, re, unicodedata, zipfile
 import xml.etree.ElementTree as ET
@@ -13,7 +13,8 @@ def paras(path):
     root = ET.fromstring(zipfile.ZipFile(path).read('word/document.xml'))
     return [''.join(t.text or '' for t in p.iter(W + 't')).strip() for p in root.iter(W + 'p')]
 
-LOOK = [('戏剧性的词', '反增|反减|反升|反降|却[^，。；]{0,3}[增减升降]|骤|陡|猛|惊人|竟然|飙升|暴跌'),
+LOOK = [('“……的是……”强调句', '(?<!目)的是(?!否)'),
+        ('戏剧性的词', '反增|反减|反升|反降|却[^，。；]{0,3}[增减升降]|骤|陡|猛|惊人|竟然|飙升|暴跌'),
         ('文言说法', '之比|之差|加以|尚未|与此不同|仅由|因而|亦|即可'),
         ('统称和数个数的回指', '两者|二者|前者|后者|[两二三四五几]([种个类]|个主要|大)(因素|作用|过程|步骤|情况|变化|方面|方向|原因|现象)|该(数值|方法|规律|现象|过程|温度|频段|条件)')]
 
